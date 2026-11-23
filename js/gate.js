@@ -2,14 +2,20 @@
   var zip = document.getElementById("zip");
   var status = document.getElementById("zipStatus");
   var form = document.getElementById("zipForm");
+  var t = function (key, vars) { return window.I18N ? I18N.t(key, vars) : key; };
+  var withLang = function (href) { return window.I18N ? I18N.withLang(href) : href; };
   var params = new URLSearchParams(window.location.search);
   var seeded = (params.get("zip") || "").replace(/\D/g, "").slice(0, 5);
   if (seeded) zip.value = seeded;
-  if (params.get("invalid") === "1") {
-    status.textContent = seeded.length === 5
-      ? "That ZIP code isn't in our state wage table. Check the number and try again."
-      : "Enter a 5-digit ZIP code.";
+
+  function showInvalid() {
+    if (params.get("invalid") !== "1") return;
+    status.textContent = seeded.length === 5 ? t("zipInvalid") : t("zipNeed5");
   }
+  showInvalid();
+
+  if (window.I18N && I18N.onChange) I18N.onChange(showInvalid);
+
   if (window.matchMedia("(min-width: 800px)").matches) zip.focus();
 
   function digitsOf(value) {
@@ -34,17 +40,17 @@
     zip.value = digits;
     if (digits.length !== 5) {
       event.preventDefault();
-      status.textContent = "Enter a 5-digit ZIP code.";
+      status.textContent = t("zipNeed5");
       zip.focus();
       return;
     }
     if (!lookup(digits)) {
       event.preventDefault();
-      status.textContent = "That ZIP code isn't in our state wage table. Check the number and try again.";
+      status.textContent = t("zipInvalid");
       zip.focus();
       return;
     }
     event.preventDefault();
-    window.location.href = "calculator.html?zip=" + digits;
+    window.location.href = withLang("calculator.html?zip=" + digits);
   });
 })();

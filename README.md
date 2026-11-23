@@ -13,6 +13,8 @@ The page is a general information tool. It has no email link, no meeting link, a
 5. The “With fewer remakes” bar uses the comparison remake count, adjustment minutes, and turnaround inside Fine-tune.
 6. The one-case comparison lower on the page uses the original gap formula (chair time and chasing hours only).
 
+An EN | ES toggle in the upper right switches the page language. The choice is saved in the browser, and `?lang=es` or `?lang=en` in the URL sets it. Spanish is used automatically if the browser language is Spanish and no choice has been saved yet. Calculations, defaults, and wage lookup do not change.
+
 `calculator.html?zip=10001` opens that ZIP. A missing or unknown ZIP returns to `index.html`.
 
 There is no build step and no server. Scripts are plain files so the page works from `file://` as well as from GitHub Pages. Do not rename the `js/` or `css/` folders without updating the paths in `index.html`.

@@ -5,6 +5,13 @@
   if (!DATA || !ZIPS || !Model) return;
 
   var $ = function (id) { return document.getElementById(id); };
+  var t = function (key, vars) { return window.I18N ? I18N.t(key, vars) : key; };
+  var withLang = function (href) { return window.I18N ? I18N.withLang(href) : href; };
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (ch) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch];
+    });
+  }
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var state = Object.assign({ remakeLinked: true, touched: {} }, DATA.defaults);
   var region = { code: "US", zip: "", via: "default" };
@@ -64,7 +71,7 @@
         teamHour: national.teamHour,
         teamPublished: true,
         national: true,
-        name: region.code === "MIL" ? "U.S. military mail" : "the U.S."
+        name: region.code === "MIL" ? t("placeMilitary") : t("placeUS")
       };
     }
     var st = wages.states[region.code];
@@ -112,14 +119,14 @@
 
   function lookupZip(raw) {
     var digits = String(raw || "").replace(/\D/g, "").slice(0, 5);
-    if (digits.length !== 5) return { error: "Enter a 5-digit ZIP code." };
+    if (digits.length !== 5) return { error: t("zipNeed5") };
     var code = ZIPS.exact[digits];
     var via = "ZIP";
     if (!code && ZIPS.prefixUnanimous[digits.slice(0, 3)]) {
       code = ZIPS.prefixUnanimous[digits.slice(0, 3)];
       via = "ZIP prefix";
     }
-    if (!code || code === "MIL" || !DATA.wages.states[code]) return { unmatched: true, zip: digits, error: "That ZIP code isn't in our state wage table. Check the number and try again." };
+    if (!code || code === "MIL" || !DATA.wages.states[code]) return { unmatched: true, zip: digits, error: t("zipInvalid") };
     return { zip: digits, code: code, via: via };
   }
 
@@ -128,17 +135,17 @@
     var place = rec.name;
     if (region.zip) place = place + " · " + region.zip;
     var prod = state.touched.productionPerHour
-      ? "Production per hour is the figure you entered."
+      ? t("prodEntered")
       : (state.productionPerHour === DATA.production.oneCaseStart
-        ? "Production is still the $500 starting value."
-        : "Production and overhead are U.S. figures. ADA does not publish them by state.");
+        ? t("prodStill500")
+        : t("prodNational"));
     if (region.code === "MIL" || (rec.national && region.code !== "US")) {
-      return place + ". No state wage row is used, so the U.S. May 2024 means are filled in. " + prod;
+      return t("regionMilitary", { place: place, prod: prod });
     }
     if (rec.receptionistFromNational && !rec.national) {
-      return place + " wages, BLS OEWS May 2024. Receptionist is n/a here; the U.S. dental-office mean is used. " + prod;
+      return t("regionReceptionistNa", { place: place, prod: prod });
     }
-    return place + " wages, BLS OEWS May 2024. " + prod;
+    return t("regionWages", { place: place, prod: prod });
   }
 
   function derivedUnits() {
@@ -165,7 +172,7 @@
     var label = document.createElement("div");
     label.className = "bar-label";
     var name = document.createElement("span");
-    name.textContent = "Estimate";
+    name.textContent = t("estimate");
     var amount = document.createElement("span");
     amount.textContent = money(loss.total);
     label.appendChild(name);
@@ -197,11 +204,11 @@
     var nums = document.createElement("div");
     nums.className = "nums";
     var year = document.createElement("b");
-    year.textContent = monthly == null ? money(annual) : money(annual) + " / yr";
+    year.textContent = monthly == null ? money(annual) : money(annual) + t("perYearSuffix");
     nums.appendChild(year);
     if (monthly != null) {
       var month = document.createElement("span");
-      month.textContent = money(monthly) + " / mo";
+      month.textContent = money(monthly) + t("perMonthSuffix");
       nums.appendChild(month);
     }
     if (color) {
@@ -226,7 +233,7 @@
     var finish = function (value) {
       paintMoney(value);
       shownAnnual = value;
-      $("liveTotal").textContent = "Estimated loss per year " + money(value) + ". " + $("outCrowns").textContent + " hours lost.";
+      $("liveTotal").textContent = t("liveTotal", { money: money(value), hours: $("outCrowns").textContent });
     };
     if (reduced) { finish(target); return; }
     var start = shownAnnual, t0 = performance.now(), dur = 520;
@@ -263,12 +270,18 @@
     $("outCrowns").textContent = fmt(est.hours, 1);
     var monthHours = est.hours / 12;
     var fullDays = monthHours / Math.max(1, num(state.hoursPerDay));
-    $("outPace").textContent = "That's about " + fmt(monthHours, 1) + " chair hour" + (Math.abs(monthHours - 1) < 0.05 ? "" : "s") + " a month, or " + fmt(fullDays, 1) + " full day" + (Math.abs(fullDays - 1) < 0.05 ? "" : "s") + ".";
-    $("wagePlace").textContent = rec.name;
+    $("outPace").textContent = t("pace", {
+      hours: fmt(monthHours, 1),
+      hourWord: Math.abs(monthHours - 1) < 0.05 ? t("chairHour") : t("chairHours"),
+      days: fmt(fullDays, 1),
+      dayWord: Math.abs(fullDays - 1) < 0.05 ? t("fullDay") : t("fullDays")
+    });
+    var wageLine = $("wagePlaceLine");
+    if (wageLine) wageLine.innerHTML = t("wagesForPlaceHtml", { name: escapeHtml(rec.name) });
     $("staffRate").textContent = wageText((num(rec.assistant) + num(rec.receptionist)) / 2);
     $("staffNote").textContent = rec.receptionistFromNational && !rec.national
-      ? "staff cost per hour. Receptionist uses the U.S. mean. Wages only, before benefits."
-      : "staff cost per hour. Wages only, before benefits.";
+      ? t("staffNoteReceptionist")
+      : t("staffNote");
     animateAnnual(Math.round(est.chairDollars) + Math.round(est.staffDollars) + Math.round(est.otherDollars));
 
     if (document.activeElement !== $("productionPerDay")) {
@@ -279,35 +292,43 @@
     }
     $("remakeHoursEcho").value = String(state.remakeHours);
 
-    var prodNote = "Starts at $500, the one-case calculator’s starting value, until a ZIP is entered. ADA Table 9, solo general practitioners, 2025: average gross billings per practice hour " + wageText(DATA.production.perHourMeanRounded) + " (median " + wageText(DATA.production.perHourMedianRounded) + ", 246 responses). National only.";
+    var prodNote = t("prodNoteStart", {
+      mean: wageText(DATA.production.perHourMeanRounded),
+      median: wageText(DATA.production.perHourMedianRounded)
+    });
     if (state.productionPerHour === DATA.production.perHourMeanRounded) {
-      prodNote = "ADA Table 9 average for solo general practitioners, 2025. Practice billings per practice hour, not a dentist-only wage. The same national figure is used in every state.";
+      prodNote = t("prodNoteMean");
     } else if (state.productionPerHour === DATA.production.perHourMedianRounded) {
-      prodNote = "ADA Table 9 median for solo general practitioners, 2025. National only.";
+      prodNote = t("prodNoteMedian");
     }
     $("prodMeta").textContent = prodNote;
 
-    var place = rec.national ? "U.S. mean." : rec.name + " mean.";
-    $("daMeta").textContent = place + " SOC 31-9091, official May 2024 cross-industry mean hourly wage. Benefits are not included.";
-    $("hygMeta").textContent = place + " SOC 29-1292, official May 2024 cross-industry mean hourly wage. Benefits are not included.";
+    var place = rec.national ? t("usMeanDot") : t("stateMeanDot", { name: rec.name });
+    $("daMeta").textContent = t("wageMetaDa", { place: place });
+    $("hygMeta").textContent = t("wageMetaHyg", { place: place });
     $("recMeta").textContent = rec.receptionistFromNational && !rec.national
-      ? "n/a for " + rec.name + " in the May 2024 Offices of Dentists research estimates. The U.S. mean " + wageText(DATA.wages.national.receptionist) + " is used."
-      : "SOC 43-4171. " + (rec.national ? "Official national mean for Offices of Dentists, NAICS 621200." : "May 2024 research estimate for Offices of Dentists, NAICS 621200.") + " Benefits are not included.";
+      ? t("recMetaNa", { name: rec.name, wage: wageText(DATA.wages.national.receptionist) })
+      : (rec.national ? t("recMetaNational") : t("recMetaState"));
     $("teamLine").textContent = rec.teamPublished
-      ? "Team/hr, one of each: " + wageText(rec.teamHour) + ". Wages only."
-      : "Team/hr is n/a because the receptionist wage was not published. The estimate uses " + wageText(rec.teamUsed) + " (state hygienist + state assistant + U.S. receptionist).";
+      ? t("teamLinePublished", { wage: wageText(rec.teamHour) })
+      : t("teamLineNa", { wage: wageText(rec.teamUsed) });
 
-    $("overheadMeta").textContent = "Derived from ADA Tables 5 and 13: $" + DATA.overhead.expensesPerDentist.toLocaleString("en-US") + " expenses (excluding shareholder salaries) / $" + DATA.overhead.billingsPerDentist.toLocaleString("en-US") + " gross billings = " + DATA.overhead.percentRounded + "%. Not an ADA-published overhead rate, and not by state. At the ADA hourly average this is about " + money(DATA.overhead.perHourAtMeanBillings) + " per practice hour.";
+    $("overheadMeta").textContent = t("overheadMeta", {
+      expenses: DATA.overhead.expensesPerDentist.toLocaleString("en-US"),
+      billings: DATA.overhead.billingsPerDentist.toLocaleString("en-US"),
+      percent: DATA.overhead.percentRounded,
+      perHour: money(DATA.overhead.perHourAtMeanBillings)
+    });
 
     var sumHours = (num(state.prepMin) + num(state.seatMin)) / 60;
     $("remakeHoursHint").textContent = state.remakeLinked
-      ? "Prep plus seat is " + fmt(sumHours, 2) + " hours. Assumption — enter your own. No public U.S. average is loaded."
-      : "Set directly to " + fmt(state.remakeHours, 2) + " hours. Prep plus seat would be " + fmt(sumHours, 2) + ".";
+      ? t("remakeHoursHintLinked", { hours: fmt(sumHours, 2) })
+      : t("remakeHoursHintDirect", { hours: fmt(state.remakeHours, 2), sum: fmt(sumHours, 2) });
 
     $("areaTitle").textContent = region.code === "US"
-      ? "U.S. averages, ready to edit."
-      : rec.name + " wages, ready to edit.";
-    $("areaEyebrow").textContent = region.zip ? "Your area · " + region.zip : "Your area";
+      ? t("areaTitleUS")
+      : t("areaTitleState", { name: rec.name });
+    $("areaEyebrow").textContent = region.zip ? t("yourAreaZip", { zip: region.zip }) : t("yourArea");
 
     var bars = $("bars");
     bars.textContent = "";
@@ -328,40 +349,52 @@
       total: estSc.total
     };
     var nowLabel = bar(nowBar);
-    nowLabel.querySelector(".bar-label span").textContent = "Now";
+    nowLabel.querySelector(".bar-label span").textContent = t("now");
     var scLabel = bar(scBar);
-    scLabel.querySelector(".bar-label span").textContent = "Fewer adjustments and remakes";
+    scLabel.querySelector(".bar-label span").textContent = t("fewerAdjustmentsRemakes");
     bars.appendChild(nowLabel);
     bars.appendChild(scLabel);
 
     var rows = $("rows");
     rows.textContent = "";
-    addRow(rows, "", "Chair time", "", est.chairDollars, null);
-    addRow(rows, "", "Staff", "", est.staffDollars, null);
-    if (est.otherDollars > 0) addRow(rows, "", "Lab, temps, and carrying cost", "", est.otherDollars, null);
+    addRow(rows, "", t("chairTime"), "", est.chairDollars, null);
+    addRow(rows, "", t("staff"), "", est.staffDollars, null);
+    if (est.otherDollars > 0) addRow(rows, "", t("labTempsCarry"), "", est.otherDollars, null);
 
-    $("overlapNote").textContent = "Overhead is " + money(est.overheadDollars) + " of the lost production and is not added to the total. Queue of billings while cases are out: " + money(now.queueBillings) + ". That queue is not in the total" + (state.carryRatePct > 0 ? " except through the carrying rate (" + money(now.carryCost) + " a year)." : ".");
+    $("overlapNote").textContent = t("overlapNote", {
+      overhead: money(est.overheadDollars),
+      queue: money(now.queueBillings),
+      carry: state.carryRatePct > 0 ? t("overlapCarry", { cost: money(now.carryCost) }) : t("overlapNoCarry")
+    });
 
-    $("buildFormula").textContent = fmt(now.unitsYear, 0) + " units a year. Adjustments " + fmt(now.adjustmentHours, 1) + " hours. Remakes " + fmt(now.remakesYear, 1) + " × " + fmt(state.remakeHours, 2) + " hours. Production " + money(state.productionPerHour) + "/hour. Overhead " + fmt(state.overheadPct, 2) + "%. Extra visits counted: " + fmt(now.visits, 2) + ".";
+    $("buildFormula").textContent = t("buildFormula", {
+      units: fmt(now.unitsYear, 0),
+      adjustHours: fmt(now.adjustmentHours, 1),
+      remakes: fmt(now.remakesYear, 1),
+      remakeHours: fmt(state.remakeHours, 2),
+      prod: money(state.productionPerHour),
+      overhead: fmt(state.overheadPct, 2),
+      visits: fmt(now.visits, 2)
+    });
 
     $("nowTotal").textContent = money(est.total);
     $("scTotal").textContent = money(estSc.total);
-    $("nowQueue").textContent = "Billings in the queue: " + money(now.queueBillings) + ". Not added to the loss. Extra visits counted: " + fmt(now.visits, 2) + ".";
-    $("scQueue").textContent = "Billings in the queue: " + money(scenario.queueBillings) + ". Not added to the loss. Extra visits counted: " + fmt(scenario.visits, 2) + ".";
+    $("nowQueue").textContent = t("queueLine", { queue: money(now.queueBillings), visits: fmt(now.visits, 2) });
+    $("scQueue").textContent = t("queueLine", { queue: money(scenario.queueBillings), visits: fmt(scenario.visits, 2) });
     var diff = est.total - estSc.total;
     $("outDiff").textContent = Math.round(diff) === 0
-      ? "These two estimates match at the current inputs."
+      ? t("outDiffMatch")
       : (diff > 0
-        ? "About " + money(diff) + " less per year in this scenario."
-        : "About " + money(-diff) + " more per year in this scenario.");
+        ? t("outDiffLess", { money: money(diff) })
+        : t("outDiffMore", { money: money(-diff) }));
     $("nowProd").textContent = money(est.chairDollars);
     $("scProd").textContent = money(estSc.chairDollars);
     var recoverGap = Math.round(est.chairDollars) - Math.round(estSc.chairDollars);
     var recover = $("outRecover");
     if (recover) {
-      if (recoverGap > 0) recover.textContent = "Production you could recover: " + money(recoverGap) + "/yr";
-      else if (recoverGap < 0) recover.textContent = "This comparison shows " + money(-recoverGap) + "/yr more production lost.";
-      else recover.textContent = "This comparison matches current production.";
+      if (recoverGap > 0) recover.textContent = t("recover", { money: money(recoverGap) });
+      else if (recoverGap < 0) recover.textContent = t("recoverMore", { money: money(-recoverGap) });
+      else recover.textContent = t("recoverMatch");
     }
     var barScale = Math.max(est.chairDollars, estSc.chairDollars, 1);
     $("barNow").style.width = (est.chairDollars / barScale * 100) + "%";
@@ -372,8 +405,20 @@
     $("deltaRemakes").textContent = fmt(original.remakesAvoided, 0);
     $("deltaStaffHours").textContent = fmt(original.staffHoursYear, 0);
     $("deltaStaffCost").textContent = money(original.staffDollars);
-    $("deltaMonth").textContent = "Every month, that gap is about " + money(original.monthly) + ".";
-    $("deltaFormula").textContent = fmt(original.yearly, 0) + " units a year × (" + fmt(state.remakePct, 1) + "% − " + fmt(state.targetRemakePct, 1) + "% remakes) = " + fmt(original.remakesAvoided, 0) + " remakes × " + fmt(state.remakeHours, 2) + " chair hours, plus " + fmt(state.adjustMin, 0) + " − " + fmt(state.targetAdjustMin, 0) + " minutes per unit at " + money(state.productionPerHour) + "/hour, plus " + fmt(state.staffHrs, 2) + " − " + fmt(state.targetStaffHrs, 2) + " chasing hours a week at " + money(state.staffWage) + "/hour.";
+    $("deltaMonth").textContent = t("deltaMonth", { money: money(original.monthly) });
+    $("deltaFormula").textContent = t("deltaFormula", {
+      yearly: fmt(original.yearly, 0),
+      remakePct: fmt(state.remakePct, 1),
+      targetRemakePct: fmt(state.targetRemakePct, 1),
+      remakesAvoided: fmt(original.remakesAvoided, 0),
+      remakeHours: fmt(state.remakeHours, 2),
+      adjustMin: fmt(state.adjustMin, 0),
+      targetAdjustMin: fmt(state.targetAdjustMin, 0),
+      prod: money(state.productionPerHour),
+      staffHrs: fmt(state.staffHrs, 2),
+      targetStaffHrs: fmt(state.targetStaffHrs, 2),
+      staffWage: money(state.staffWage)
+    });
   }
 
   function onField(el) {
@@ -431,7 +476,7 @@
     if (!select) return;
     var us = document.createElement("option");
     us.value = "US";
-    us.textContent = "U.S. average";
+    us.textContent = t("usAverage");
     us.selected = true;
     select.appendChild(us);
     Object.keys(DATA.wages.states).sort(function (a, b) {
@@ -493,18 +538,18 @@
       return row.innerText.replace(/\s+/g, " ").trim();
     }).join("\n");
     return [
-      "Dental Practice Production/Revenue Loss Calculator",
-      "Estimated loss per year: " + $("outAnnual").textContent,
-      "Per month: " + $("outMonth").textContent,
-      "Hours lost: " + $("outCrowns").textContent,
+      t("resultsTitle"),
+      t("resultsAnnual", { money: $("outAnnual").textContent }),
+      t("resultsMonth", { money: $("outMonth").textContent }),
+      t("resultsHours", { hours: $("outCrowns").textContent }),
       $("outPace").textContent,
       rows,
-      "Production lost now: " + $("nowProd").textContent,
-      "With fewer remakes: " + $("scProd").textContent,
+      t("resultsNow", { money: $("nowProd").textContent }),
+      t("resultsFewer", { money: $("scProd").textContent }),
       $("outRecover") ? $("outRecover").textContent : ""
     ].join("\n");
   }
-  function markCopied() { $("copyStatus").textContent = "Copied."; }
+  function markCopied() { $("copyStatus").textContent = t("copied"); }
   $("copyResults").addEventListener("click", function () {
     var text = resultsPlain();
     var fallback = function () {
@@ -514,7 +559,7 @@
       document.body.appendChild(area);
       area.select();
       try { document.execCommand("copy"); markCopied(); }
-      catch (err) { $("copyStatus").textContent = "Copy is unavailable in this browser."; }
+      catch (err) { $("copyStatus").textContent = t("copyUnavailable"); }
       area.remove();
     };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(markCopied, fallback);
@@ -536,14 +581,26 @@
   var found = initialZip.length === 5 ? lookupZip(initialZip) : { error: "missing" };
   if (found.error) {
     var back = "index.html" + (initialZip ? "?zip=" + initialZip + "&invalid=1" : "");
-    window.location.replace(back);
+    window.location.replace(withLang(back));
     return;
+  }
+
+  function updateChangeZip() {
+    var change = $("changeZip");
+    if (change && region.zip) change.setAttribute("href", withLang("index.html?zip=" + region.zip));
   }
 
   fillStates();
   applyWages();
   syncAll();
   applyRegion(found.code, found.zip);
-  var change = $("changeZip");
-  if (change) change.setAttribute("href", "index.html?zip=" + found.zip);
+  updateChangeZip();
+  if (window.I18N && I18N.onChange) {
+    I18N.onChange(function () {
+      var usOpt = $("statePick") && $("statePick").querySelector('option[value="US"]');
+      if (usOpt) usOpt.textContent = t("usAverage");
+      updateChangeZip();
+      paint();
+    });
+  }
 })();
